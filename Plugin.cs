@@ -171,8 +171,29 @@ namespace TargetEstimator
             if (ringTex != null) Destroy(ringTex);
         }
 
+        readonly Dictionary<GameObject, bool> markerVisibility = new Dictionary<GameObject, bool>();
+        bool collectingVisibility;
+        void SetMarkerVisible(GameObject marker, bool visible)
+        {
+            if (marker == null) return;
+            if (collectingVisibility) markerVisibility[marker] = visible;
+            else if (marker.activeSelf != visible) marker.SetActive(visible);
+        }
+        void CommitMarkerVisibility()
+        {
+            collectingVisibility = false;
+            try
+            {
+                foreach (var pair in markerVisibility)
+                    if (pair.Key != null && pair.Key.activeSelf != pair.Value) pair.Key.SetActive(pair.Value);
+            }
+            finally { markerVisibility.Clear(); }
+        }
+
         void Update()
         {
+            collectingVisibility = true;
+            try {
             if (Input.GetKeyDown(Plugin.cfgToggleKey.Value))
             {
                 Plugin.modEnabled = !Plugin.modEnabled;
@@ -180,10 +201,10 @@ namespace TargetEstimator
             }
 
             // Hide all by default
-            if (crossMarkerGO != null) crossMarkerGO.SetActive(false);
-            if (squareMarkerGO != null) squareMarkerGO.SetActive(false);
-            if (circleGO != null) circleGO.SetActive(false);
-            if (lineGO != null) lineGO.SetActive(false);
+            if (crossMarkerGO != null) SetMarkerVisible(crossMarkerGO, false);
+            if (squareMarkerGO != null) SetMarkerVisible(squareMarkerGO, false);
+            if (circleGO != null) SetMarkerVisible(circleGO, false);
+            if (lineGO != null) SetMarkerVisible(lineGO, false);
 
             if (!Plugin.modEnabled) return;
 
@@ -276,6 +297,7 @@ namespace TargetEstimator
             }
 
             wasDisplaying = displayed;
+        } finally { CommitMarkerVisibility(); }
         }
 
         GlobalPosition GetRoadSnappedEstimate(DeadReckonData data, PersistentID id, float now)
@@ -338,7 +360,7 @@ namespace TargetEstimator
             crossMarkerGO.transform.SetParent(parent, false);
             crossMarkerGO.transform.localPosition = pos;
             crossMarkerGO.transform.localScale = Vector3.one * invScale * 15f / 32f;
-            crossMarkerGO.SetActive(true);
+            SetMarkerVisible(crossMarkerGO, true);
         }
 
         void ShowSquareMarker(Transform parent, Vector3 pos, float invScale)
@@ -355,7 +377,7 @@ namespace TargetEstimator
             squareMarkerGO.transform.SetParent(parent, false);
             squareMarkerGO.transform.localPosition = pos;
             squareMarkerGO.transform.localScale = Vector3.one * invScale * 10f;
-            squareMarkerGO.SetActive(true);
+            SetMarkerVisible(squareMarkerGO, true);
         }
 
         void ShowCircle(Transform parent, Vector3 pos, DeadReckonData data,
@@ -376,9 +398,9 @@ namespace TargetEstimator
 
             float worldRadius = data.UncertaintyRadius(now, Plugin.cfgUncertaintyFactor.Value);
             float mapDiameter = 2f * worldRadius * mapDisplayFactor;
-            if (mapDiameter < 0.5f) { circleGO.SetActive(false); return; }
+            if (mapDiameter < 0.5f) { SetMarkerVisible(circleGO, false); return; }
             circleGO.transform.localScale = Vector3.one * mapDiameter / 64f;
-            circleGO.SetActive(true);
+            SetMarkerVisible(circleGO, true);
         }
 
         void ShowLine(Transform parent, Vector3 from, Vector3 to, float invScale)
@@ -406,7 +428,7 @@ namespace TargetEstimator
             var rect = lineGO.GetComponent<RectTransform>();
             float lineWidth = 2f * invScale;
             rect.sizeDelta = new Vector2(length, lineWidth);
-            lineGO.SetActive(true);
+            SetMarkerVisible(lineGO, true);
         }
 
         // X-shape cross for aircraft
